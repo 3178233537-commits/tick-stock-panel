@@ -100,6 +100,21 @@ def sync_instruments(data_dir: Path) -> int:
 
     out = data_dir / "instruments" / "instruments.parquet"
     out.parent.mkdir(parents=True, exist_ok=True)
+
+    # 防退化: 上游偶发只返回部分标的(实测出现过 5893 行被写成 2469 行,
+    # 导致名称/换手/流通市值全空)。若新结果比现有表少 10% 以上, 保留旧表并告警。
+    if out.exists():
+        try:
+            old_rows = pl.scan_parquet(out).select(pl.len()).collect().item()
+        except Exception:
+            old_rows = 0
+        if old_rows and df.height < old_rows * 0.9:
+            logger.warning(
+                "instruments 同步结果异常偏少 (%d < %d*0.9)，保留旧表不覆盖: %s",
+                df.height, old_rows, out,
+            )
+            return 0
+
     atomic_write_parquet(df, out)
 
     logger.info("instruments synced: %d rows → %s", df.height, out)

@@ -1349,6 +1349,24 @@ class StrategyBacktestService:
                 f"激活涨幅({trailing_take_profit_activate:.0%}), 请调整后再试"
             )
         max_hold_days = self._override_value(overrides, "max_hold_days", s.max_hold_days)
+        # ATR 三参数追踪止损: 由策略 params 提供 (activate/distance 均以 ATR 倍数计,
+        # tighten 是每多赚 1 个 ATR 的收缩比例)。未配置时保持 None -> 引擎行为不变。
+        def _atr_param(key: str, default=None):
+            raw = params.get(key, default)
+            if raw is None or raw == "":
+                return default
+            try:
+                return float(raw)
+            except (TypeError, ValueError):
+                return default
+
+        atr_trailing_activate = _atr_param("atr_trailing_activate")
+        atr_trailing_distance = _atr_param("atr_trailing_distance")
+        atr_trailing_tighten = _atr_param("atr_trailing_tighten", 0.0) or 0.0
+        atr_period = int(_atr_param("atr_period", 14) or 14)
+        # distance<=0 视为关闭: 让策略 META 可以把默认值填 0 而不是缺省键
+        if atr_trailing_distance is not None and atr_trailing_distance <= 0:
+            atr_trailing_distance = None
         score_min, score_max = self._normalize_score_range(
             overrides.get("score_min"),
             overrides.get("score_max"),
@@ -1560,6 +1578,10 @@ class StrategyBacktestService:
             trailing_stop_pct=trailing_stop,
             trailing_take_profit_activate_pct=trailing_take_profit_activate,
             trailing_take_profit_drawdown_pct=trailing_take_profit_drawdown,
+            atr_trailing_activate=atr_trailing_activate,
+            atr_trailing_distance=atr_trailing_distance,
+            atr_trailing_tighten=atr_trailing_tighten,
+            atr_period=atr_period,
             max_hold_days=max_hold_days,
             max_positions=config.max_positions,
             max_exposure_pct=config.max_exposure_pct,

@@ -56,6 +56,50 @@ export const QK = {
   extSeries:           (colsKey: string, date?: string | null, symbolsKey?: string) => ['ext-series', colsKey, date ?? '', symbolsKey ?? ''] as const,
   marketSnapshot:       ['market-snapshot'] as const,
   limitLadder:          (asOf?: string) => ['limit-ladder', asOf] as const,
+  // 龙头战法 (custom/longtou): 日级离线口径, 不进 SSE 刷新; 换日期才换键
+  longtouDates:         ['longtou', 'dates'] as const,
+  longtouOverview:      (asOf?: string) => ['longtou', 'overview', asOf ?? 'latest'] as const,
+  longtouLadder:        (asOf?: string) => ['longtou', 'ladder', asOf ?? 'latest'] as const,
+  longtouFirstToSecond: (asOf?: string) => ['longtou', 'first-to-second', asOf ?? 'latest'] as const,
+  longtouSummary: (asOf?: string, top?: number) =>
+    ['longtou', 'summary', asOf ?? 'latest', top ?? 20] as const,
+
+  longtouRelay:         (asOf?: string) => ['longtou', 'relay', asOf ?? 'latest'] as const,
+
+  longtouRotation:      (asOf?: string, days?: number) =>
+    ['longtou', 'rotation', asOf ?? 'latest', days ?? 10] as const,
+  longtouRotationLeaders: (plate: string, asOf?: string, days?: number) =>
+    ['longtou', 'rotation-leaders', plate, asOf ?? 'latest', days ?? 10] as const,
+  longtouSectorWatch:   (asOf?: string, days?: number, lookback?: number) =>
+    ['longtou', 'sector-watch', asOf ?? 'latest', days ?? 5, lookback ?? 20] as const,
+  longtouCycle:         (asOf?: string, days: number = 30) =>
+    ['longtou', 'cycle', asOf ?? 'latest', days] as const,
+  longtouPremium:       (asOf?: string) => ['longtou', 'premium', asOf ?? 'latest'] as const,
+  longtouQinlong:       (asOf?: string) => ['longtou', 'qinlong', asOf ?? 'latest'] as const,
+  longtouQinlongHold: (asOf?: string, days = 40) =>
+    ['longtou', 'qinlong-hold', asOf ?? 'latest', days],
+  longtouQinlongRecord: (asOf?: string, days = 40) =>
+    ['longtou', 'qinlong-record', asOf ?? 'latest', days] as const,
+  longtouAuction:       (asOf?: string) => ['longtou', 'auction', asOf ?? 'latest'] as const,
+  longtouPlan: (asOf?: string) => ['longtou', 'plan', asOf ?? 'latest'] as const,
+  longtouPlanReview: (days = 20) => ['longtou', 'plan-review', days] as const,
+  longtouBkjjStocks: (plateCode: string, asOf?: string) =>
+    ['longtou', 'bkjj-stocks', plateCode, asOf ?? 'latest'] as const,
+  longtouDome: (asOf?: string) => ['longtou', 'dome', asOf ?? 'latest'] as const,
+  longtouAuctionCurve:  (symbol: string, asOf?: string) =>
+    ['longtou', 'auction-curve', symbol, asOf ?? 'latest'] as const,
+  /** 竞价分钟资金：minBuyWan 参与键，切换"仅看有资金"要重新取数 */
+  longtouAuctionFlow:   (asOf?: string, minBuyWan: number = 0) =>
+    ['longtou', 'auction-flow', asOf ?? 'latest', minBuyWan] as const,
+  /** 龙头战法的"延伸看板"：龙虎榜只有交易日粒度，异动只有最新快照 */
+  longtouExtras:        (asOf?: string) => ['longtou', 'extras', asOf ?? 'latest'] as const,
+  /** 龙虎榜（三榜：全部/机构/游资），date 为空表示最新可用交易日 */
+  dragonTiger:          (date?: string) => ['dragon-tiger', date ?? 'latest'] as const,
+  /** 竞价选股（核心 /api/f2s/auction）：key 必须含日期与 top，换参数才换键 */
+  f2sAuction:           (date?: string, auctionDate?: string, top: number = 20) =>
+                          ['f2s-auction', date ?? 'latest', auctionDate ?? 'auto', top] as const,
+  f2sAuctionReview:     (days: number = 20) => ['f2s-auction-review', days] as const,
+  f2sAuctionDays:       ['f2s-auction-days'] as const,
 
   // Backtest
   backtestStatus:       ['backtest-status'] as const,

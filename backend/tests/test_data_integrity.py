@@ -298,10 +298,22 @@ def test_no_recent_activity_not_flagged(tmp_path):
 
 
 def test_interior_history_hole_not_flagged(tmp_path):
-    # 历史内部空洞是 laggards 另一类问题, 只报"晚于本地最新分区"的尾部缺口
+    # 早于本地最早分区的日期 (首次使用之前) 不报
     _write_daily_partition(tmp_path, "kline_daily", FRIDAY, None)
     issues = scan_recent_integrity(tmp_path, today=TODAY)
     assert issues == []
+
+
+def test_interior_hole_between_existing_partitions_is_flagged(tmp_path):
+    # 周四、周五有数据而今天也已有实时 flush 写入的今日分区 → 中间缺的
+    # 周五... 这里造: 周四 + 今天有分区, 周五缺失 = 夹在中间的空洞
+    _write_daily_partition(tmp_path, "kline_daily", THURSDAY, None)
+    _write_daily_partition(tmp_path, "kline_daily", TODAY, _ts_ms(TODAY, time(10, 0)))
+    issues = scan_recent_integrity(tmp_path, today=TODAY)
+    assert (FRIDAY, "kline_daily", "missing") in [
+        (i.day, i.table, i.kind) for i in issues
+    ]
+    assert earliest_issue_day(issues, ("kline_daily",)) == FRIDAY
 
 
 def test_etf_family_independent(tmp_path):

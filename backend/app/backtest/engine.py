@@ -124,6 +124,13 @@ class MatcherConfig:
     trailing_stop_pct: float | None = None
     trailing_take_profit_activate_pct: float | None = None
     trailing_take_profit_drawdown_pct: float | None = None
+    # ATR 三参数追踪止损 (以入场日 ATR 计价, 全程复用同一个 ATR 值):
+    #   浮盈达到 activate x ATR 才启动追踪, 之前只用固定止损/固定止盈;
+    #   启动后从峰值回撤 distance x ATR 出场, 每多赚 1 个 ATR 距离收缩 tighten 比例。
+    atr_trailing_activate: float | None = None
+    atr_trailing_distance: float | None = None
+    atr_trailing_tighten: float = 0.0
+    atr_period: int = 14
     max_hold_days: int | None = None
     max_positions: int = 10
     max_exposure_pct: float = 1.0
@@ -209,6 +216,32 @@ class SimulationOptions:
     include_trades: bool = True
     include_per_symbol_stats: bool = True
     include_return_distribution: bool = True
+
+
+def _atr_value(high, low, close, period: int = 14) -> float:
+    """真实波幅均值 (ATR), 取最近 period 根 K 线, 有效样本不足返回 0.0。
+
+    high/low/close 为同一标的按时间升序的一维数组, 最后一个元素是入场 bar。
+    """
+    if high is None or low is None or close is None:
+        return 0.0
+    n = int(min(len(high), len(low), len(close)))
+    if n < 3:
+        return 0.0
+    start = max(1, n - max(int(period), 2))
+    trs: list[float] = []
+    for i in range(start, n):
+        h = float(high[i])
+        l = float(low[i])
+        pc = float(close[i - 1])
+        if not (np.isfinite(h) and np.isfinite(l) and np.isfinite(pc)):
+            continue
+        if h <= 0 or l <= 0 or pc <= 0:
+            continue
+        trs.append(max(h - l, abs(h - pc), abs(l - pc)))
+    if len(trs) < 3:
+        return 0.0
+    return float(np.mean(trs))
 
 
 def _resolve_signal_id(panel: pl.DataFrame, idx: int, signal_ids: list[str] | None) -> str | None:
@@ -2226,6 +2259,18 @@ class BacktestEngine:
                 if activate is not None and drawdown is not None and peak_price > entry_price:
                     if peak_price / entry_price - 1 >= abs(float(activate)):
                         risk_lines.append((peak_price * (1 - abs(float(drawdown))), "trailing_take_profit"))
+                # ATR 三参数追踪止损: 浮盈跨过 activate x ATR 后才生成这条风控线,
+                # 之后回撤 distance x ATR 出场; 每多赚 1 个 ATR 距离收缩 tighten, 最低保留 20%。
+                atr_distance = config.atr_trailing_distance
+                entry_atr = float(pos.get("entry_atr") or 0.0)
+                if atr_distance is not None and entry_atr > 0 and peak_price > entry_price:
+                    activate_atr = float(config.atr_trailing_activate or 0.0)
+                    gain_atr = (peak_price - entry_price) / entry_atr
+                    if gain_atr >= activate_atr:
+                        tighten = max(0.0, float(config.atr_trailing_tighten or 0.0))
+                        excess = max(0.0, gain_atr - activate_atr)
+                        distance_eff = float(atr_distance) * max(0.2, 1.0 - tighten * excess)
+                        risk_lines.append((peak_price - distance_eff * entry_atr, "atr_trailing"))
                 valid_lines = [(line, reason) for line, reason in risk_lines if _valid_price(line)]
                 if valid_lines:
                     stop_price, reason = max(valid_lines, key=lambda item: item[0])
@@ -2371,6 +2416,17 @@ class BacktestEngine:
                                 "position_pct": entry_value / equity_before if equity_before > 0 else 0.0,
                                 "entry_score": entry_score,
                                 "max_high": entry_price,
+                                # ATR 追踪止损用的入场日 ATR(同一笔交易全程复用, 不随行情漂移)
+                                "entry_atr": (
+                                    _atr_value(
+                                        matrix.high[max(0, time_id - config.atr_period - 1): time_id + 1, asset_id],
+                                        matrix.low[max(0, time_id - config.atr_period - 1): time_id + 1, asset_id],
+                                        matrix.close[max(0, time_id - config.atr_period - 1): time_id + 1, asset_id],
+                                        config.atr_period,
+                                    )
+                                    if config.atr_trailing_distance is not None
+                                    else 0.0
+                                ),
                                 "hold_days": 0,
                                 "pending_exit_reason": None,
                                 "pending_exit_signal_date": None,

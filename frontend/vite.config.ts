@@ -17,6 +17,12 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',   // dev.sh / dev.ps1 会用 CLI --host 覆盖
     port: 3011,
+    // Windows 上编辑器写文件时会先在同目录落一个 `.<name>.<pid>.xxx.tmpdir/` 临时文件，
+    // chokidar 对它 watch 会抛 EBUSY 并让整个 dev server 退出（页面表现为「打不开」）。
+    // 这些临时产物跟源码无关，直接忽略。
+    watch: {
+      ignored: [/[\\/]\.[^\\/]*\.tmpdir[\\/]/, /\.tmp$/, /[\\/]node_modules[\\/]/, /[\\/]dist[\\/]/],
+    },
     proxy: {
       // dev 时 /api 转发到与启动脚本相同的 FastAPI 地址
       '/api': {
