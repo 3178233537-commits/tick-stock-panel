@@ -19,8 +19,9 @@ const _statusListeners = new Set<() => void>()
 
 // 连续失败到达该阈值后弹一次 toast (只弹一次, 恢复后重置)
 const FAILS_BEFORE_TOAST = 3
-// 指数退避上限
-const BACKOFF_CAP_MS = 60_000
+// 指数退避上限。后端重启通常几秒内就好，退避封顶太长会让页面挂着
+// 「与服务连接已断开」干等一分钟，因此压到 12 秒。
+const BACKOFF_CAP_MS = 12_000
 
 function _emitStatus() {
   _statusListeners.forEach((fn) => fn())

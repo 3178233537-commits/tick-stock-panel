@@ -1,0 +1,23 @@
+# 新浪财经 — 公开行情端点(分时/五档), 纯 HTTP 零依赖, 不需要 Key。
+#
+# 接入的两项能力:
+#   minute  : quotes.sina.cn CN_MarketDataService.getKLineData(scale=1) — 1 分钟 K,
+#             服务端上限 1023 根 ≈ 最近 5 个交易日, 故声明 minute_history_days=5。
+#   depth5  : hq.sinajs.cn 批量快照 — 买卖五档(手), 单次可带数百只标的。
+#
+# 说明: 这两个端点是新浪网页端同款公开接口(akshare 等开源库亦走此路径),
+# 无需注册/付费; 若日后接入需 Key 的付费镜像, 在此插件内加 api_key_env 即可。
+
+name: sina
+display_name: "新浪财经"
+runtime: none
+entry: app.plugins.sina.provider:SinaProvider
+check: app.plugins.sina.provider:availability
+datasets: [minute, depth5]
+description: "新浪财经公开行情: 1 分钟分时(最近约 5 个交易日) + 买卖五档盘口(无需 Key); 未覆盖日K/实时全市场快照, 自动回退 TickFlow。"
+usage_notes:
+  - "分钟K: 单标的 1023 根(约 5 个交易日), 逐标的请求, 内部 0.12s 节流"
+  - "五档盘口: hq.sinajs.cn 批量快照, 500 只/批, 数量单位手"
+  - "无需 API Key: 端点为新浪网页端公开接口"
+homepage: "https://finance.sina.com.cn"
+install_hint: "本插件为纯 HTTP, 无额外依赖; 无需配置 Key"

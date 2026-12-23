@@ -293,12 +293,17 @@ def scan_recent_integrity(
         # 族内近期无活动 → 不判定 (首次启动 / 长期停用)
         if latest is None or latest < window_start:
             continue
+        earliest = min(existing)
 
         for day in _candidate_days(today, lookback_days):
             if day not in existing:
-                # 只报"尾部缺口": 晚于本地最新分区的缺失日。
-                # 历史内部空洞是另一类问题(laggards), 已有独立告警, 不在此扩面。
-                if day > latest:
+                # 报尾部缺口 + 扫描窗口内的内部空洞。
+                # 原实现只报 day > latest (尾部), 但实时 flush 会先写出"今天"
+                # 分区, 于是停机日(如周五 12-11)变成夹在 12-10 与 12-14 之间
+                # 的内部空洞永不修复 → 全市场涨跌幅拿 12-10 当"昨收", 两个
+                # 涨停板显示成 +21%, 涨停价判定也失真。
+                # 早于本地最早分区的日期不报(首次使用/历史起点之前)。
+                if day > earliest:
                     issues.append(IntegrityIssue(day=day, table=table, kind="missing"))
                 continue
             part_dir = base / f"date={day.isoformat()}"

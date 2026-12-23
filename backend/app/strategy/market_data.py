@@ -212,3 +212,93 @@ def get_ext_timeseries(config_id, start=None, end=None, columns=None):
     frame = pl.concat(parts, how="diagonal")
     sort_keys = ["symbol", "date"] + (["ts"] if "ts" in frame.columns else [])
     return frame.sort(sort_keys)
+
+
+# ---- board (concept / industry) membership -------------------------------
+# Static snapshot tables pulled from ext_data: symbol -> board name(s).
+# Read-only; missing table returns an empty DataFrame (never raises).
+
+_BOARD_TABLES = {"industry": "ext_hy_ths", "concept": "ext_gn_ths"}
+_BOARD_CACHE: dict[tuple[str, int, str], pl.DataFrame] = {}
+_BOARD_LOCK = threading.Lock()
+
+
+def get_board_membership(kind: str = "industry", level: int = 1):
+    """Return a static ``symbol -> board`` membership table.
+
+    Args:
+        kind: ``"industry"`` (同花顺行业) or ``"concept"`` (同花顺概念).
+        level: for industry, 1 = top level (二级行业, e.g. "食品加工制造"),
+            2 = full path (e.g. "食品加工制造-其他食品"). Ignored for concept.
+
+    Returns:
+        DataFrame with columns ``symbol``, ``board`` (one row per pair),
+        de-duplicated and sorted. Empty DataFrame when the table is missing.
+    """
+    table = _BOARD_TABLES.get(str(kind))
+    if table is None:
+        logger.warning("market_data: 未知板块类型 %r", kind)
+        return pl.DataFrame()
+    repo = _get_repo()
+    base = getattr(repo, "data_dir", None) or getattr(
+        getattr(repo, "store", None), "data_dir", None
+    )
+    if base is None:
+        logger.warning("market_data: 仓库对象未暴露 data_dir, 无法读取板块成员表")
+        return pl.DataFrame()
+    path = Path(base) / "ext_data" / table / "part.parquet"
+    if not path.exists():
+        return pl.DataFrame()
+    try:
+        stamp = f"{int(path.stat().st_mtime)}:{path.stat().st_size}"
+    except OSError:
+        stamp = "0"
+    lvl = int(level) if kind == "industry" else 1
+    key = (str(kind), lvl, stamp)
+    with _BOARD_LOCK:
+        cached = _BOARD_CACHE.get(key)
+        if cached is not None:
+            return cached
+    try:
+        raw = pl.read_parquet(path)
+    except Exception as exc:  # noqa: BLE001 快照损坏只返回空表
+        logger.warning("market_data: 板块成员表 %s 读取失败: %s", table, exc)
+        return pl.DataFrame()
+    if "symbol" not in raw.columns:
+        return pl.DataFrame()
+    col = "所属概念" if kind == "concept" else "所属同花顺行业"
+    if col not in raw.columns:
+        col = next(
+            (c for c in raw.columns if "概念" in c or "行业" in c), None
+        )
+        if col is None:
+            return pl.DataFrame()
+    frame = raw.select(
+        pl.col("symbol").cast(pl.Utf8),
+        pl.col(col).cast(pl.Utf8).alias("_raw"),
+    ).drop_nulls()
+    if kind == "concept":
+        frame = (
+            frame.with_columns(pl.col("_raw").str.split(";").alias("board"))
+            .explode("board")
+            .with_columns(pl.col("board").str.strip_chars())
+        )
+    else:
+        if lvl == 2:
+            frame = frame.with_columns(pl.col("_raw").alias("board"))
+        else:
+            frame = frame.with_columns(
+                pl.col("_raw").str.split("-").list.first().alias("board")
+            )
+    frame = (
+        frame.filter(
+            pl.col("board").is_not_null()
+            & (pl.col("board").str.len_chars() > 0)
+        )
+        .select("symbol", "board")
+        .unique()
+        .sort(["board", "symbol"])
+    )
+    with _BOARD_LOCK:
+        _BOARD_CACHE[key] = frame
+    return frame

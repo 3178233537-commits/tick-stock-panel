@@ -1425,6 +1425,1500 @@ export interface LimitLadderResult {
   sealed_counts_down?: { real: number; fake: number; pending: number }
 }
 
+// ===== 龙头战法 (custom/longtou 扩展) =====
+export type LongtouStage = '高潮' | '分歧' | '退潮' | '冰点'
+
+export interface LongtouQuality {
+  /** 当日分钟 K 是否已落盘(首封时间依赖它) */
+  minute_ready: boolean
+  /** 是否有当日五档快照(封单额依赖它) */
+  sealed_ready: boolean
+  /** 概念归属(board_link)是否可用 */
+  plate_ready: boolean
+  /** 晋级率是否可算 */
+  promo_ready: boolean
+}
+
+export interface LongtouMarket {
+  limit_up: number
+  broken: number
+  limit_down: number
+  /** 盘中曾涨停家数(收盘没封住的也在内) */
+  limit_up_intraday: number
+  limit_down_intraday: number
+  /** 家数口径标记, 当前恒为收盘口径 */
+  count_basis: string
+  max_boards: number
+  prev_max_boards: number | null
+  prev_limit_up: number
+  broken_rate: number | null
+  seal_rate: number | null
+  first_board: number
+  ge2: number
+  ge3: number
+  /** 涨停里的 ST 家数(梯队剔 ST, 故 梯队家数 + st_limit_up = limit_up) */
+  st_limit_up: number
+  promo_rate: number | null
+  state: string | null
+  regime_score: number | null
+  phase: string | null
+  phase_label: string | null
+  /** regime=读本地 regime_history, computed=本扩展用 market_phase 现算 */
+  phase_source: 'regime' | 'computed'
+}
+
+export interface LongtouEmotionDim {
+  key: string
+  label: string
+  value: number | null
+  score: number
+  weight: number
+  unit: string
+  optional?: boolean
+}
+
+export interface LongtouEmotionPoint {
+  date: string
+  score: number
+  stage: LongtouStage
+  max_boards: number
+  limit_up: number
+  limit_down: number
+}
+
+export interface LongtouEmotion {
+  score: number
+  max: number
+  stage: LongtouStage
+  prev_stage: LongtouStage | null
+  dims: LongtouEmotionDim[]
+  fade: boolean
+  series: LongtouEmotionPoint[]
+}
+
+export interface LongtouNode {
+  node: string
+  position_low: number
+  position_high: number
+  note: string
+  phase: string | null
+  board_delta: number
+}
+
+export interface LongtouMode {
+  mode: 'm1' | 'm2' | 'mid' | 'chaos'
+  label: string
+  reasons: string[]
+  /** 核心标的首封/封单缺失时按「中」处理 */
+  degraded: boolean
+}
+
+export interface LongtouPosition {
+  pct_low: number
+  pct_high: number
+  pos_k: number
+  reasons: string[]
+}
+
+export interface LongtouStock {
+  symbol: string
+  name: string
+  status: 'limit_up' | 'broken' | 'failed'
+  boards: number
+  prev_boards: number
+  close: number | null
+  limit_price: number | null
+  change_pct: number | null
+  turnover: number | null
+  circ_yi: number | null
+  float_cap_yi: number | null
+  seal_yi: number | null
+  first_seal: string | null
+  is_one_word: boolean
+  is_st: boolean
+  plate: string | null
+  /** 次优板块标签（主标签是概念时给第二相关概念；回退行业时给概念最优解） */
+  plate_alt?: string | null
+  /** 主标签来源：concept=同花顺概念，industry=同花顺行业兜底 */
+  plate_kind?: 'concept' | 'industry' | null
+  /** 全部题材（开盘啦板块，按今日热度降序）；拿不到本机代理时为空 */
+  plates?: string[]
+  /** 板块标签来源：kpl=开盘啦板块榜，concept=同花顺概念相关性 */
+  plate_source?: 'kpl' | 'concept'
+}
+
+export interface LongtouTier {
+  boards: number
+  count: number
+  /** 首板档不铺开个股(只给家数) */
+  stocks: LongtouStock[]
+}
+
+export interface LongtouPlate {
+  plate: string
+  count: number
+  max_boards: number
+}
+
+export interface LongtouScorePart {
+  key: string
+  label: string
+  weight: number
+  score: number
+  note: string
+  available: boolean
+}
+
+export interface LongtouLimitPattern {
+  key: string
+  label: string
+  note: string
+  tags: string[]
+}
+
+export interface LongtouSummaryItem {
+  symbol: string
+  name: string
+  net_yi: number
+  buy_yi?: number | null
+  sell_yi?: number | null
+  explain: string
+  turnover_pct?: number | null
+  circ_yi?: number | null
+  /** 开盘价相对昨收（≈竞价定格后的开盘位置） */
+  gap_pct?: number | null
+  /** 开盘价 → 当日最高 */
+  lift_pct?: number | null
+  /** 昨收 → 收盘 */
+  close_pct?: number | null
+  open?: number | null
+  high?: number | null
+  close?: number | null
+  pool_state?: 'zt' | 'zb' | null
+  first_seal?: string | null
+  last_seal?: string | null
+  break_count?: number | null
+  plate?: string | null
+  plates?: string[]
+}
+
+/** 板块轮动（日级）：各行业涨停家数的多日序列 */
+export interface LongtouRotationDay {
+  date: string
+  total: number
+}
+
+export interface LongtouRotationRow {
+  industry: string
+  counts: number[]
+  latest: number
+  delta: number | null
+  sum3: number
+  peak: number
+  score: number
+}
+
+export interface LongtouRotation {
+  state: 'ok' | 'empty'
+  as_of: string | null
+  days: LongtouRotationDay[]
+  rows: LongtouRotationRow[]
+  source: string
+}
+
+/** 某板块近 N 日每天的龙 1~N（涨停池口径） */
+export interface LongtouRotationLeader {
+  symbol: string
+  name: string
+  boards: number
+  first_seal: string | null
+  last_seal: string | null
+  seal_yi: number | null
+  break_count: number
+  change_pct: number | null
+  turnover_pct: number | null
+}
+
+export interface LongtouRotationLeaderDay {
+  date: string
+  count: number
+  rows: LongtouRotationLeader[]
+}
+
+export interface LongtouRotationLeaders {
+  state: 'ok' | 'empty' | 'unknown'
+  plate: string
+  kind?: 'industry' | 'concept' | null
+  as_of?: string
+  days: LongtouRotationLeaderDay[]
+  source: string
+  hint?: string
+}
+
+export interface LongtouSummaryStats {
+  count: number
+  limit_up: number
+  sealed_rate: number | null
+  avg_gap_pct: number | null
+  avg_lift_pct: number | null
+  avg_close_pct: number | null
+  /** 中位数：新股/上市首日会把均值拉飞，页面默认看这个 */
+  median_gap_pct?: number | null
+  median_lift_pct?: number | null
+  median_close_pct?: number | null
+  new_listing?: number
+  net_yi_sum: number
+}
+
+export interface LongtouSummaryQualityItem {
+  symbol: string
+  name: string
+  boards?: number | null
+  first_seal?: string | null
+  last_seal?: string | null
+  break_count?: number | null
+  seal_yi?: number | null
+  seal_ratio_pct?: number | null
+  turnover_pct?: number | null
+  circ_yi?: number | null
+  gap_pct?: number | null
+  lift_pct?: number | null
+  close_pct?: number | null
+  plate?: string | null
+  plates?: string[]
+  industry?: string | null
+}
+
+export interface LongtouSummaryQuality {
+  cutoff: string
+  count: number
+  rows: LongtouSummaryQualityItem[]
+}
+
+export interface LongtouSummary {
+  as_of: string | null
+  prev_trade_date: string | null
+  top: number
+  rows: LongtouSummaryItem[]
+  stats: LongtouSummaryStats
+  /** 盘后精选：10:00 前首封且全天 0 炸板 */
+  quality?: LongtouSummaryQuality | null
+  source: 'lhb'
+}
+
+export interface LongtouFirstToSecondItem extends LongtouStock {
+  /** 实际拿到的分数(上限 = available_weight) */
+  score: number
+  /** 按可得维度归一到 100，只用于横向比较 */
+  score_pct: number
+  raw_score: number
+  /** 参与打分的权重之和(100 = 数据齐全) */
+  available_weight: number
+  partial: boolean
+  missing: string[]
+  grade: 'strong' | 'mid' | 'watch' | 'insufficient'
+  action: string
+  parts: LongtouScorePart[]
+  flags: string[]
+  /** 收盘是否封住（false = 摸过板但没封住，不能当首板打） */
+  sealed_now: boolean
+  /** 今日是否触及涨停价 */
+  touched_limit: boolean
+  /** 首次触板时间（没封住的票也有，用于排序与展示） */
+  touch_time: string | null
+  /** 封住后第一次跌破涨停价的时间（含回封，回封过也算炸过） */
+  first_break_time: string | null
+  /** 盘中炸板次数（东财涨停池 zbc） */
+  break_count: number
+  /** 最后封板时间（回封后的时间；没回封为空） */
+  last_seal: string | null
+  /** 来源池：zt=涨停池，zb=炸板池 */
+  pool_state: 'zt' | 'zb' | null
+  /** 今开相对昨收的涨幅（%） */
+  open_pct?: number | null
+  /** 「它凭什么封」的形态：反包/弱转强/低开拉板/接力/首板 + 修饰标签 */
+  pattern?: LongtouLimitPattern | null
+}
+
+export interface LongtouRelayCandidate {
+  symbol: string
+  name: string
+  boards: number
+  first_seal: string | null
+  seal_yi: number | null
+  change_pct: number | null
+  plate: string | null
+  /** 今日新晋（昨日不在涨停池）——上一个高度股不会是"接力者" */
+  is_fresh: boolean
+  /** 候选强度 0~100：高度 40 + 首封 30 + 封单 20 + 新晋 10 */
+  score: number
+  /** 候选板数 - 断板股昨日板数（0=同高度接力，负数=降级接力） */
+  boards_diff?: number | null
+  /** 封单额 ÷ 流通市值（%），比绝对值更适合横向比 */
+  seal_ratio_pct?: number | null
+}
+
+/** 断板股的一条依据（量能/距板/时点/昨封/板块），tone 表示对次日接力有利还是不利 */
+export interface LongtouRelayEvidence {
+  key: string
+  label: string
+  value: string
+  tone: 'good' | 'bad' | 'flat'
+  note: string
+}
+
+export interface LongtouRelayItem {
+  symbol: string
+  name: string
+  broken_boards: number
+  plate: string | null
+  today_status: 'broken' | 'failed'
+  today_change_pct: number | null
+  was_market_top: boolean
+  plate_yday_limit_up: number
+  plate_today_limit_up: number
+  plate_health: number
+  candidates: LongtouRelayCandidate[]
+  best_candidate_score: number | null
+  /** 候选来源：plate=断板股所在板块内的接力标的，space=按梯队高度兜底 */
+  candidate_source: 'plate' | 'space'
+  /** 断板当日是否触及涨停价（true=炸板，false=根本没摸到板） */
+  touched_limit: boolean
+  touch_time: string | null
+  /** 炸板时点（首次跌回涨停价下方的分钟） */
+  break_time: string | null
+  break_phase: 'open' | 'morning' | 'afternoon' | 'close' | null
+  break_phase_label: string | null
+  break_reason: 'touched' | 'fade' | 'weak'
+  break_reason_label: string | null
+  plates?: string[]
+  prev_first_seal: string | null
+  prev_seal_yi: number | null
+  prev_turnover: number | null
+  prev_circ_yi: number | null
+  prev_plate: string | null
+  verdict: { kind: 'sector' | 'space' | 'ebb' | 'none'; label: string; detail: string }
+  relay_score: number
+  /** 今日换手 ÷ 昨日换手 */
+  volume_ratio?: number | null
+  /** 收盘距涨停还差几个点（仅触板时有意义） */
+  gap_to_limit_pct?: number | null
+  /** 今日东财涨停池里的炸板次数 */
+  today_break_count?: number | null
+  today_first_seal?: string | null
+  /** 昨日炸板次数（>=3 视为烂板） */
+  prev_break_count?: number | null
+  prev_seal_ratio_pct?: number | null
+  plate_max_today?: number
+  plate_leader_today?: { name: string; boards: number; first_seal: string | null } | null
+  evidence?: LongtouRelayEvidence[]
+  /** 一句话解读：偏出货 / 偏洗盘 / 板块退潮 / 信号打架 */
+  read?: string | null
+}
+
+export interface LongtouOverview {
+  as_of: string
+  prev_trade_date: string | null
+  plate_source?: 'kpl' | 'concept' | null
+  plate_note?: string | null
+  quality: LongtouQuality
+  market: LongtouMarket
+  emotion: LongtouEmotion
+  node: LongtouNode
+  mode: LongtouMode
+  position: LongtouPosition
+  core: (LongtouStock & { first_seal: string | null; strength: string | null }) | null
+  plates: LongtouPlate[]
+}
+
+export interface LongtouBrokenStock {
+  symbol: string
+  name: string
+  /** broken=今日触及涨停但未封住（曾涨停）；failed=昨日涨停今日未封也未触及（断板） */
+  status: 'broken' | 'failed'
+  /** 今日冲击到的板数（broken = 昨板数+1） */
+  boards: number
+  /** 昨日板数 */
+  boards_prev: number
+  change_pct: number | null
+  plate: string | null
+  plates?: string[]
+}
+
+export interface LongtouLadder {
+  as_of: string
+  tiers: LongtouTier[]
+  ladder_gap: number | null
+  broken_stocks: LongtouBrokenStock[]
+  plates: LongtouPlate[]
+  market: LongtouMarket
+  quality: LongtouQuality
+}
+
+export interface LongtouFirstToSecond {
+  as_of: string
+  quality: LongtouQuality
+  main_plate: string | null
+  items: LongtouFirstToSecondItem[]
+  /** 收盘封住的家数 */
+  total: number
+  /** 摸过板但没封住的家数 */
+  opened: number
+  grade_strong: number
+  grade_mid: number
+  /** 覆盖率低于该值时不给交易结论 */
+  coverage_min: number
+}
+
+export interface LongtouRelayTomorrow {
+  symbol: string
+  name: string
+  plate: string | null
+  boards: number | null
+  score: number
+  tier: string
+  watch: string
+  reason: string
+  kind: string | null
+  candidates: string[]
+}
+
+export interface LongtouSectorWatchSignal {
+  symbol: string
+  name: string | null
+  date: string
+  kinds: string[]
+  open_pct: number | null
+  change_pct: number | null
+  first_seal: string | null
+  break_count: number
+  seal_yi: number | null
+  boards_memory: number
+  memory_date: string
+  state: string
+}
+
+export interface LongtouSectorWatchRow {
+  plate: string
+  score: number
+  n: number
+  dates: string[]
+  latest: string | null
+  series: number[]
+  note: string
+  signals: LongtouSectorWatchSignal[]
+}
+
+export interface LongtouSectorWatch {
+  state: string
+  as_of: string | null
+  lookback: number
+  days: { date: string; limit_up: number }[]
+  rows: LongtouSectorWatchRow[]
+}
+
+export interface LongtouRelayBaseRate {
+  days: number
+  samples: number
+  success: number
+  /** 历史上断板当日"同板块还有别的票在涨停"的比例 % */
+  rate: number | null
+  high_samples: number
+  high_success: number
+  /** 只算 3 板及以上断板的同口径比例 % */
+  high_rate: number | null
+}
+
+export interface LongtouRelayVerify {
+  days: number
+  /** 历史上发生过多少次"高位断板且同板块有候选" */
+  events: number
+  top_hits: number
+  /** 排第一的候选次日仍涨停的比例 % */
+  top_rate: number | null
+  any_hits: number
+  /** 任一候选次日仍涨停的比例 % */
+  any_rate: number | null
+}
+
+export interface LongtouRelay {
+  as_of: string
+  base_rate?: LongtouRelayBaseRate | null
+  verify?: LongtouRelayVerify | null
+  quality: LongtouQuality
+  emotion_score: number
+  market: LongtouMarket
+  items: LongtouRelayItem[]
+  tomorrow?: LongtouRelayTomorrow[] | null
+  counts: { broken_high: number; sector: number; space: number; ebb: number }
+}
+
+// ===== 龙头战法 · 情绪周期矩阵 =====
+export interface LongtouCycleStock {
+  name: string
+  one_word: boolean
+}
+
+export interface LongtouCycleRelay {
+  name: string
+  boards: number
+}
+
+export interface LongtouCycleDay {
+  date: string
+  stage: LongtouStage | null
+  emotion_score: number | null
+  /** 情绪分归一成百分数（score / 4 × 100），便于与指数情绪并排比较 */
+  emotion_pct: number | null
+  phase: string | null
+  node: string
+  /** 三指数当日平均涨跌幅（%） */
+  index_pct: number | null
+  /** 指数情绪：强势 / 震荡 / 弱势 / 冰点 */
+  index_state: string | null
+  /** 明日预判（原工具「明日预判」行） */
+  forecast: string | null
+  limit_up: number
+  limit_down: number
+  broken: number
+  seal_rate: number | null
+  promo_rate: number | null
+  max_boards: number
+  first_board: number
+  ge2: number
+  ge3: number
+  one_word: number
+  /** 当日高度股（最高板里的一只） */
+  core: { name: string; boards: number } | null
+  main_plate: string | null
+  /** 板高 → 个股（仅 ≥2 板，首板只给家数） */
+  ladder: Record<string, LongtouCycleStock[]>
+  /** 次日的高度股 = 断板后接过接力棒的那只 */
+  relay: LongtouCycleRelay | null
+  core_changed: boolean
+}
+
+export interface LongtouCycle {
+  as_of: string
+  quality: LongtouQuality
+  market: LongtouMarket
+  node: LongtouNode
+  emotion: { score: number; stage: LongtouStage; fade: boolean }
+  days: LongtouCycleDay[]
+}
+
+// ===== 龙头战法 · 涨停溢价 =====
+export interface LongtouPremiumStock {
+  name: string
+  change_pct: number
+}
+
+/** 昨日某一板高上的涨停股，今日的平均表现 */
+export interface LongtouPremiumLayer {
+  boards: number
+  count: number
+  /** 今日仍涨停（晋级）家数 */
+  promoted: number
+  /** 今日触及涨停但没封住（破板）家数 */
+  broken: number
+  /** 平均涨幅（%）= 涨停溢价 */
+  premium: number | null
+  promotion_rate: number | null
+  up_ratio: number | null
+  best: LongtouPremiumStock[]
+  worst: LongtouPremiumStock[]
+}
+
+/** 昨日涨停股今日的涨跌分布（家数），用于画堆叠条 */
+export interface LongtouPremiumDist {
+  limit_up: number
+  up5: number
+  up0: number
+  flat: number
+  down0: number
+  down5: number
+  limit_down: number
+}
+
+export interface LongtouPremiumStats {
+  count: number
+  promoted: number
+  broken: number
+  premium: number | null
+  /** 中位数涨幅，和平均值一起看，能识别"少数妖股拉高均值" */
+  median?: number | null
+  promotion_rate: number | null
+  up_ratio: number | null
+  dist?: LongtouPremiumDist | null
+}
+
+export interface LongtouPremiumPoint extends LongtouPremiumStats {
+  /** 被测的"次日" */
+  date: string
+  /** 涨停股所属日（次日的前一交易日） */
+  base_date: string
+}
+
+export interface LongtouPremium {
+  as_of: string
+  quality: LongtouQuality
+  market: LongtouMarket
+  prev_date: string | null
+  rows: LongtouPremiumLayer[]
+  summary: LongtouPremiumStats
+  series: LongtouPremiumPoint[]
+}
+
+// ===== 龙头战法 · 竞价擒龙（原工具 /jingjia?formula=ql 的口径移植） =====
+/** 昨日涨停股 × 当日竞价强弱；第二档交集用"竞价额 ÷ 昨成交额"替代原版竞价量比 */
+export interface LongtouQinlongRow {
+  symbol: string
+  name: string
+  plate: string | null
+  /** 昨日的连板数 */
+  boards: number
+  /** 今日若涨停后的连板数（= boards + 1），原工具那张表显示的就是这个数 */
+  boards_next?: number
+  prev_close: number | null
+  /** 竞价价（9:25 定稿） */
+  auc_price: number | null
+  /** 竞价涨幅（%），后端已是百分数 */
+  gap_pct: number | null
+  /** 开盘换手（%）= 竞价成交量 ÷ 流通股本 */
+  open_turnover_pct: number | null
+  auc_amount_yi: number | null
+  /** 竞价额 ÷ 5 日均额（%），辅口径，保留展示 */
+  amt_ratio_pct: number | null
+  /** 竞价量比 = 竞价量 × 48 ÷ 5 日总量，与原工具 jj_lb 同口径（第二档排序键） */
+  vol_ratio48?: number | null
+  /** 竞价额 ÷ 自由流通市值（%） */
+  amt_circ_pct: number | null
+  circ_yi: number | null
+  /** 市值口径：free_float=自由流通（东财 ≥5% 股东折算），float=普通流通 */
+  cap_basis?: 'free_float' | 'float'
+  late_rise: number | null
+  cancel_ratio: number | null
+  auc_time: string | null
+  /** 竞价数据来源：sample=本地 09:15-09:25 采样，tencent=腾讯分钟线当日补齐 */
+  auction_src?: 'sample' | 'tencent'
+  today_change_pct: number | null
+  today_limit_up: boolean | null
+  reasons?: string[]
+}
+
+export interface LongtouQinlongFilters {
+  gap_min: number
+  /** 昨日日线换手率下限（原工具硬条件 0.8%） */
+  turnover_min: number
+  /** 竞价换手闸门；0 = 不启用（竞价换手只是展示，不是原工具的闸门） */
+  open_turnover_min: number
+  /** 换手提示值，仅用于页面文案 */
+  open_turnover_hint?: number
+  circ_min_yi: number
+  circ_max_yi: number
+  price_min: number
+  price_max: number
+  skip_prefix: string[]
+  secondary: string
+}
+
+export interface LongtouQinlong {
+  available: boolean
+  as_of: string
+  /** 页面选中的日期（可能没有竞价采样） */
+  requested_as_of: string
+  /** true = 选中日无采样，后端已回退到 as_of 那天的竞价数据 */
+  fallback: boolean
+  /** 本地有竞价采样的日期（新→旧），供复盘时直接切换 */
+  auction_days: string[]
+  prev_date: string | null
+  auction_day: string
+  reason?: string
+  pool_size: number
+  /** 涨停池异常偏大时的提示（来自日线分区异常日），null 表示正常 */
+  pool_warning?: string | null
+  no_auction: number
+  passed: number
+  top_n: number
+  filters: LongtouQinlongFilters
+  /** 双前十交集（页面主表） */
+  rows: LongtouQinlongRow[]
+  /** 通过硬条件的全量候选（按竞价涨幅降序） */
+  candidates: LongtouQinlongRow[]
+  /** 未通过硬条件的样本（页面外置，便于核对为什么被剔） */
+  blocked: LongtouQinlongRow[]
+  first_top?: string[]
+  second_top?: string[]
+}
+
+// ===== 龙头战法 · 竞价选股（全池 / 抢筹 qc / 青夜 qy） =====
+// ===== 龙头战法 · 竞价擒龙历史战绩（逐日重放） =====
+export interface LongtouHoldTrade {
+  date: string
+  symbol: string
+  name: string
+  plate?: string | null
+  boards?: number | null
+  gap_pct?: number | null
+  entry_price: number
+  exit_date: string
+  exit_price: number
+  ret: number
+  days_held: number
+  sealed_days: number
+  reason: string
+  approx: boolean
+}
+
+export interface LongtouHoldStats {
+  days: number
+  cum_ret: number
+  max_drawdown: number
+  win_rate: number | null
+  avg_ret: number | null
+  avg_days: number | null
+  trades: number
+  by_reason: Record<string, number>
+  best?: LongtouHoldTrade | null
+  worst?: LongtouHoldTrade | null
+}
+
+export interface LongtouHoldRecord {
+  state: string
+  as_of: string
+  mode: "hold"
+  days: number
+  trades: LongtouHoldTrade[]
+  stats: LongtouHoldStats | null
+  stats_exact?: LongtouHoldStats | null
+  exact_trades?: number
+  skipped: number
+  note?: string | null
+}
+
+export interface LongtouQinlongRecordPick {
+  symbol: string
+  name: string
+  plate?: string | null
+  /** 昨日连板数 */
+  boards: number
+  /** 9:25 竞价快照的涨幅（选股用的就是这个数） */
+  gap_pct?: number | null
+  /** 当日开盘价（成交价口径） */
+  entry_price?: number | null
+  auc_amount_yi?: number | null
+  vol_ratio48?: number | null
+  /** 该股当日涨跌停幅度（%，主板 10 / 创业科创 20 / 北交 30） */
+  limit_pct?: number
+  /** 竞价就顶在涨停附近，实际买不到 */
+  unbuyable?: boolean
+  /** 当日收盘（相对开盘） */
+  ret_day?: number | null
+  /** 次日开盘卖出 */
+  ret_next_open?: number | null
+  /** 次日收盘卖出 */
+  ret_next_close?: number | null
+}
+
+export interface LongtouQinlongRecordDay {
+  date: string
+  prev_date: string
+  next_date?: string | null
+  pool_size: number
+  passed: number
+  picked: number
+  picks: LongtouQinlongRecordPick[]
+  /** 当日命中票等权平均（次日开盘口径） */
+  day_ret?: number | null
+  day_ret_next_close?: number | null
+  day_ret_same_day?: number | null
+}
+
+export interface LongtouQinlongRecordCurve {
+  days: number
+  cum_ret: number
+  max_drawdown: number
+  win_rate?: number | null
+  avg_ret?: number | null
+}
+
+export interface LongtouQinlongRecordStats extends LongtouQinlongRecordCurve {
+  picks: number
+  pick_win_rate?: number | null
+  avg_pick_ret?: number | null
+  /** 竞价即涨停、实际买不到的笔数 */
+  unbuyable?: number
+  /** 只算买得到的票 */
+  buyable?: LongtouQinlongRecordCurve & {
+    picks: number
+    pick_win_rate?: number | null
+  }
+  best?: LongtouQinlongRecordPick | null
+  worst?: LongtouQinlongRecordPick | null
+}
+
+export interface LongtouQinlongRecord {
+  state: 'ok' | 'empty' | 'error'
+  as_of: string
+  /** 主口径：next_open = 次日开盘卖出 */
+  exit: string
+  days: number
+  picks: number
+  rows: LongtouQinlongRecordDay[]
+  equity: { date: string; cum_pct: number }[]
+  stats?: LongtouQinlongRecordStats | null
+  alt: Record<string, LongtouQinlongRecordCurve>
+  skipped: string[]
+  note?: string
+}
+
+export interface LongtouAuctionRow {
+  symbol: string
+  name: string
+  plate: string | null
+  /** 昨日连板数（池子 = 昨日涨停） */
+  boards: number
+  /** 今日若涨停后的连板数（= boards + 1），缺省时前端按 +1 展示 */
+  boards_next?: number
+  is_st: boolean
+  prev_close: number | null
+  limit_price: number | null
+  auc_price: number | null
+  /** 竞价涨幅（百分数，10.12 = +10.12%） */
+  gap_pct: number | null
+  /** 竞价价已顶到涨停价 */
+  is_yizi: boolean
+  /** 竞价未匹配量折算的封单额（亿元） */
+  seal_yi: number | null
+  auc_amount_yi: number | null
+  /** 竞价成交额 ÷ 昨日成交额（百分数） */
+  amt_ratio_pct: number | null
+  /** 竞价成交额 ÷ 流通市值（百分数） */
+  amt_circ_pct: number | null
+  /** 竞价撮合成交量 ÷ 流通股本（百分数） */
+  open_turnover_pct: number | null
+  /** 竞价量比 = 竞价量 × 48 ÷ 5 日总量（与原工具 jj_lb 同口径） */
+  vol_ratio48: number | null
+  circ_yi: number | null
+  /** 市值口径：free_float=自由流通（东财 ≥5% 股东折算），float=普通流通 */
+  cap_basis?: 'free_float' | 'float'
+  late_rise: number | null
+  cancel_ratio: number | null
+  unmatched_ratio: number | null
+  auc_time: string | null
+  today_change_pct: number | null
+  today_limit_up: boolean | null
+  reasons?: string[]
+}
+
+export interface LongtouAuctionQcRow extends LongtouAuctionRow {
+  /** 9:25 相对 9:20 的抬升（百分数） */
+  jump_pct: number | null
+}
+
+export interface LongtouAuctionQyRow extends LongtouAuctionRow {
+  signal: number | null
+  label: string
+  note: string
+  strength: string
+  role: string
+  action: string
+  position: string
+  trigger: string
+  invalid: string
+  reasons: string[]
+  /** 以下为原工具列名的别名（后端已同步给出，便于对照 v3.8 界面） */
+  code?: string
+  lb_num?: number
+  board?: string | null
+  jj_zf?: number | null
+  real_zf?: number | null
+  jj_lb?: number | null
+  jj_hs?: number | null
+  seal_pct_prev?: number | null
+  jj_ar?: number | null
+}
+
+/** 竞价全池（原工具「竞价全池」页签四档）：lhfupan 全市场 09:15–09:25 买一/卖一挂单 */
+export interface LongtouAuctionPoolRow {
+  symbol: string
+  code: string
+  name: string
+  plates: string
+  price: number | null
+  /** 9:25 竞价涨幅（百分数） */
+  zf925: number | null
+  /** 9:20 竞价涨幅（百分数） */
+  zf920: number | null
+  /** 今日实时涨幅（百分数，事后回填） */
+  chg_now: number | null
+  /** 涨停委买 = 9:25 买一挂单额（亿元） */
+  wt: number | null
+  /** 20 分后涨停委买 = 9:20 买一挂单额（亿元） */
+  wt20: number | null
+  /** 卖一挂单额（亿元） */
+  sell: number | null
+  /** 竞价净额 = 买一 − 卖一（亿元） */
+  net: number | null
+  /** 竞价成交额（亿元；只有本地采样覆盖到的标的有） */
+  amount: number | null
+  /** 竞价量比（×48/5日总量，只有本地采样覆盖到的标的有） */
+  lb: number | null
+  /** 竞价换手（%，只有本地采样覆盖到的标的有） */
+  hs: number | null
+  /** 昨日连板数 */
+  lb_num: number
+  /** 实际流通市值（亿元） */
+  fcap: number | null
+  cap_basis: 'free_float' | 'float'
+  is_st: boolean
+}
+
+export interface LongtouAuctionPoolTab {
+  key: 'wt' | 'amount' | 'net' | 'smash'
+  label: string
+  limit: number
+}
+
+export interface LongtouAuctionPool {
+  available: boolean
+  source: 'lhf' | 'sample' | 'none'
+  reason?: string
+  count: number
+  trade_date?: string
+  times: string[]
+  tabs: LongtouAuctionPoolTab[]
+  rows: LongtouAuctionPoolRow[]
+}
+
+export interface LongtouDomeWpqcRow {
+  code: string
+  /** 补全交易所后缀的完整代码（点开日 K 用） */
+  symbol: string
+  name: string
+  /** 资金属性：游资 / 基金 / 空 */
+  tag: string
+  flag: number
+  plate: string
+  change_pct: number | null
+  /** 抢筹金额（万元） */
+  qc_wan: number | null
+  /** 撮合成交（万元） */
+  match_wan: number | null
+  main_net_yi: number | null
+  main_buy_yi: number | null
+  main_sell_yi: number | null
+  amount_yi: number | null
+  /** 实际流通市值（亿元） */
+  float_cap_yi: number | null
+  /** 抢筹幅度 % */
+  qc_gap_pct: number | null
+  /** 抢筹占比 % = 抢筹金额 ÷ 撮合成交 */
+  qc_share_pct: number | null
+}
+
+export interface LongtouDomeWpqc {
+  available: boolean
+  day: string
+  ts: number | null
+  count: number
+  rows: LongtouDomeWpqcRow[]
+}
+
+export interface LongtouDomeBkjjPlate {
+  code: string
+  name: string
+  score: number | null
+  amount_yi: number | null
+  net_yi: number | null
+}
+
+export interface LongtouDomeBkjj {
+  available: boolean
+  count: number
+  plates: LongtouDomeBkjjPlate[]
+}
+
+export interface LongtouPlanLeader {
+  symbol: string
+  name: string
+  boards: number
+  role?: string
+}
+
+export interface LongtouPlanMainline {
+  plate: string
+  /** 同簇的其它板块名（网络安全 ← 数据安全/信创/智慧政务） */
+  alias?: string[]
+  n2?: number
+  members: number
+  /** 板块成交额（亿元） */
+  amount_yi: number
+  /** 占全市场成交额 % */
+  amount_share: number
+  /** 前排 3 只占板块成交额 % */
+  top3_share: number
+  limit_up: number
+  max_boards: number
+  /** 梯队覆盖的板高档位数 */
+  levels: number
+  /** 昨日→今日涨停家数变化 */
+  delta: number
+  /** 抱团强度 0~100 */
+  score: number
+  /** 开盘啦强度原值（只有 kpl 口径才有） */
+  strength?: number
+  /** 板块涨幅 %（kpl 口径） */
+  chg?: number | null
+  /** 板块主力净额（亿元，kpl 口径） */
+  mainflow_yi?: number | null
+  leaders: LongtouPlanLeader[]
+}
+
+export interface LongtouPlanScenario {
+  scenario: 'yizi' | 'gap_high' | 'gap_warm' | 'gap_low' | 'gap_deep'
+  label: string
+  action: string
+  size: string
+  note: string
+  trigger: string | null
+  invalidate: string | null
+}
+
+export interface LongtouPlanStock {
+  symbol: string
+  /** 该股今天最热的几个题材（第一个用于展示） */
+  plates?: string[]
+  name: string
+  plate: string
+  boards: number
+  band: 'low' | 'mid' | 'high'
+  band_label: string
+  change_pct: number | null
+  turnover: number | null
+  limit_price: number | null
+  prev_close: number | null
+  scenarios: LongtouPlanScenario[]
+}
+
+export interface LongtouPlanCheck {
+  key: 'form' | 'fund' | 'plate' | 'role' | 'seal' | 'chase' | 'peer'
+  label: string
+  pass: boolean
+  /** pass=达标；fail=确实不达标；unknown=数据没取到（不能说"不到位"） */
+  status?: 'pass' | 'fail' | 'unknown'
+  value?: string | number | null
+  note: string
+}
+
+export interface LongtouPlanDecision {
+  tier: 'go' | 'watch' | 'no'
+  tier_label: string
+  score: number
+  passed: number
+  /** 因缺数据而无法判定的检查项（按未通过处理） */
+  missing?: string[]
+  checks: LongtouPlanCheck[]
+}
+
+export interface LongtouPlanBranch {
+  case: string
+  trigger: string
+  action: string
+  size: string
+  note: string
+}
+
+export interface LongtouPlanAuction {
+  vol_ratio48: number | null
+  amt_ratio_pct: number | null
+  open_turnover_pct: number | null
+  auc_amount_yi: number | null
+}
+
+/** 思考台 · 9:25 竞价决断：在剧本行上补竞价实测、四项检查与开盘三种走法。 */
+export interface LongtouPlanEntry extends LongtouPlanStock {
+  role?: '龙一' | '龙二' | '跟风' | null
+  gap_pct: number | null
+  scenario: string | null
+  scenario_label: string | null
+  /** 竞价涨幅相对同板块昨涨停股中位数的差（pp），9:25 可得 */
+  peer_gap?: number | null
+  /** T-1 收盘时的封单额（亿元），来自东财涨停池 fund */
+  prev_seal_yi?: number | null
+  /** 是否为本板块 T-1 封单额最大的一只 */
+  is_seal_king?: boolean
+  action: string
+  size: string
+  decision: LongtouPlanDecision
+  auction: LongtouPlanAuction
+  branches: LongtouPlanBranch[]
+  /** 决策那一刻(T-1收盘)的板数 */
+  boards: number
+  /** 当日收盘后的板数（事后回填，不参与决策） */
+  boards_now?: number | null
+  /** 当日结果（事后回填） */
+  outcome?: { change_pct: number | null; limit_up: boolean; pool_state?: 'zt' | 'zb' | null; first_seal?: string | null; last_seal?: string | null; break_count?: number | null } | null
+}
+
+export interface LongtouPlanReviewRow {
+  date: string
+  symbol: string
+  name: string
+  plate: string | null
+  boards: number | null
+  band: string | null
+  scenario: string | null
+  gap_pct: number | null
+  tier: 'go' | 'watch' | 'no' | null
+  score: number | null
+  action: string | null
+  limit_up: boolean
+  change_pct: number | null
+  boards_after: number | null
+}
+
+export interface LongtouPlanReviewBucket {
+  key: string
+  samples: number
+  hits: number
+  hit_rate: number
+  avg_change: number | null
+}
+
+export interface LongtouPlanReviewStats {
+  total: number
+  by_tier: LongtouPlanReviewBucket[]
+  by_scenario: LongtouPlanReviewBucket[]
+  by_band: LongtouPlanReviewBucket[]
+}
+
+export interface LongtouPlanReview {
+  days: number
+  archived: number
+  rows: LongtouPlanReviewRow[]
+  stats: LongtouPlanReviewStats
+  note: string | null
+}
+
+export interface LongtouPlanQuality {
+  tier: 'go' | 'watch' | 'no'
+  count: number
+  sealed: number
+  sealed_rate: number
+  avg_close_pct: number | null
+  avg_first_seal: string | null
+  broken: number
+}
+
+/** 思考台 · 次日思路：先选一条打法，再看这条打法下的票 */
+export interface LongtouPlanPlaybook {
+  key: 'leader' | 'low' | 'high' | 'empty'
+  label: string
+  desc: string
+  /** 适配度 0~100（按涨停家数 / 最高板 / 炸板率算出来的，不是历史胜率） */
+  fit: number
+  why: string
+  count: number
+  stocks: string[]
+}
+
+export interface LongtouPlan {
+  as_of: string
+  prev_trade_date: string | null
+  market_amount_yi: number
+  total_limit_up: number
+  /** 主线榜数据源：kpl=开盘啦板块榜，concept=同花顺概念聚类 */
+  mainline_source?: 'kpl' | 'concept' | null
+  mainlines: LongtouPlanMainline[]
+  script: LongtouPlanStock[]
+  entries?: LongtouPlanEntry[]
+  auction_note?: string | null
+  auction_source?: 'sample' | 'lhf' | null
+  /** 竞价数据本身的时间（快照定格点），如 09:25 / 09:24 */
+  auction_time?: string | null
+  /** 这份结论算出来的时刻（含分秒），用来区分"9:25 实时定格"和"收盘后回算" */
+  frozen_at?: string | null
+  /** 决断池口径：prev_limit_up = 只用昨日涨停股 */
+  entries_pool?: 'prev_limit_up' | null
+  /** 决断池取自哪一天（T-1） */
+  entries_pool_date?: string
+  quality?: LongtouPlanQuality[] | null
+  playbooks?: LongtouPlanPlaybook[] | null
+  recommended_playbook?: string | null
+  thresholds: {
+    yizi_tol: number
+    gap_high: number
+    gap_low: number
+    bands: { mid: number; high: number }
+  }
+}
+
+export interface LongtouBkjjStock {
+  code: string
+  symbol: string
+  name: string
+  price: number | null
+  /** 上游的板块内强度分（排序键，口径未公开） */
+  strength: number | null
+  float_cap_yi: number | null
+  plates: string | null
+  /** 本地日线补齐的涨幅 %（百分数） */
+  change_pct: number | null
+  boards: number
+  is_limit_up: boolean
+}
+
+export interface LongtouBkjjStocks {
+  plate_code: string
+  as_of: string
+  count: number
+  rows: LongtouBkjjStock[]
+}
+
+export interface LongtouDome {
+  requested_as_of: string
+  fetched_at: number
+  source: 'dome'
+  note: string
+  stale?: boolean
+  wpqc: LongtouDomeWpqc
+  bkjj: LongtouDomeBkjj
+}
+
+export interface LongtouAuction {
+  available: boolean
+  as_of: string
+  requested_as_of: string
+  fallback: boolean
+  auction_days: string[]
+  prev_date: string | null
+  auction_day: string
+  reason?: string
+  qc_filters: {
+    jump_min_pct: number
+    amt_ratio_min: number
+    amt_circ_min: number
+    price_min: number
+    price_max: number
+    skip_prefix: string[]
+  }
+  qy_filters: {
+    yizi_seal_min_yi: number
+    gegao_min_pct: number
+    boards_min: number
+    boards_max: number
+    price_min: number
+    price_max: number
+  }
+  mode_note: { pool: string; qc: string; qy: string; unsupported: string[] }
+  pool: { count: number; rows: LongtouAuctionRow[] }
+  /** 原工具「竞价全池」：lhfupan 全市场竞价挂单（缺数据时 available=false） */
+  pool_all?: LongtouAuctionPool
+  qc: { count: number; passed: LongtouAuctionQcRow[]; blocked: LongtouAuctionQcRow[] }
+  qy: { count: number; rows: LongtouAuctionQyRow[]; counts: Record<string, number> }
+}
+
+/** 单只个股的当日竞价分时（09:15–09:25 逐点撮合价 / 匹配量 / 未匹配量） */
+export interface LongtouAuctionCurvePoint {
+  time: string
+  sec: number
+  price: number | null
+  matched: number | null
+  unmatched: number | null
+  amount: number | null
+  /** 1=未匹配量堆在买方（买盘积压），-1=堆在卖方，0=无剩余 */
+  udir: number
+}
+
+export interface LongtouAuctionCurveFlow {
+  buy_peak: number
+  sell_peak: number
+  buy_ticks: number
+  sell_ticks: number
+  neutral_ticks: number
+  last_dir: number
+}
+
+export interface LongtouAuctionCurve {
+  available: boolean
+  as_of: string
+  requested_as_of: string
+  fallback: boolean
+  auction_days: string[]
+  symbol: string
+  prev_date: string | null
+  reason?: string
+  name?: string | null
+  prev_close: number | null
+  limit_price: number | null
+  change_pct: number | null
+  last_price: number | null
+  auc_gap_pct: number | null
+  high: number | null
+  low: number | null
+  flow: LongtouAuctionCurveFlow
+  points: LongtouAuctionCurvePoint[]
+}
+
+/** 竞价分钟资金：09:15→09:25 每分钟的买一/卖一挂单资金（元） */
+export interface LongtouAuctionFlowRow {
+  symbol: string
+  name: string
+  plate?: string | null
+  boards: number
+  prev_close: number | null
+  last_price: number | null
+  /** 最后一分钟（9:25 定稿）的竞价涨幅，百分数 */
+  chg: number | null
+  /** 与 times 对齐，缺该分钟为 null（存量指标已前向填充） */
+  chgs: (number | null)[]
+  buys: (number | null)[]
+  sells: (number | null)[]
+  nets: (number | null)[]
+  matcheds: (number | null)[]
+  buy_last: number | null
+  sell_last: number | null
+  net_last: number | null
+  buy_peak: number | null
+  sell_peak: number | null
+}
+
+export interface LongtouAuctionFlow {
+  available: boolean
+  as_of: string
+  requested_as_of: string
+  fallback: boolean
+  auction_days: string[]
+  prev_date: string | null
+  reason?: string
+  unit: string
+  min_buy_wan: number
+  /**
+   * 数据来源：`lhf` = lhfupan 竞价分钟资金（与原工具同一上游，全市场每分钟买一/卖一），
+   * `sample` = 本地 09:15–09:25 采样按未匹配量折算。
+   */
+  source?: 'lhf' | 'sample'
+  trade_date?: string | null
+  /** 分钟轴，09:15 → 09:25 升序；页面展示时反转成最新在最左 */
+  times: string[]
+  rows: LongtouAuctionFlowRow[]
+  stats: {
+    count: number
+    /** 过资金门槛前的候选数（lhf 来源时给出） */
+    matched_count?: number
+    buy_total: number
+    sell_total: number
+    net_total: number
+    minutes?: number
+  }
+}
+
+// ===== 龙头战法 · 外部终端联动 =====
+export interface LongtouOpenExternal {
+  ok: boolean
+  /** 命中的终端名（同花顺/通达信/大智慧/东方财富） */
+  target?: string
+  hint: string
+}
+
+// ===== 龙头战法 · 竞价选股（复用核心 /api/f2s/auction，不另起一套） =====
+export interface F2sAuctionRow {
+  symbol: string
+  name: string
+  board?: string | null
+  close?: number | null
+  change_pct?: number | null
+  /** 换手率：百分数原值（5 = 5%） */
+  turnover_rate?: number | null
+  float_mv_yi?: number | null
+  vol_ratio_5d?: number | null
+  seal_time?: string | null
+  /** 封单占成交比例 0~1 */
+  seal_frac?: number | null
+  board_lu?: number | null
+  board_rank?: number | null
+  formula_score?: number | null
+  formula_notes?: string[] | null
+  ai_score?: number | null
+  final_score?: number | null
+  /** 竞价 verdict：字段可能缺失，消费方必须用 `!== false` 判断可买 */
+  ok?: boolean
+  buyable?: boolean
+  auc_price?: number | null
+  auc_time?: string | null
+  /** 竞价高开幅度（小数） */
+  auc_gap?: number | null
+  late_rise?: number | null
+  unmatched_ratio?: number | null
+  /** 竞价额 / 首板日成交额（小数） */
+  auc_amt_ratio?: number | null
+  auc_amt_wan?: number | null
+  auc_score?: number | null
+  action?: string | null
+  level?: 'strong' | 'ok' | 'weak' | 'bad' | 'none' | null
+  price_range?: number | null
+  cancel_ratio?: number | null
+  day_close?: number | null
+  day_chg?: number | null
+  sealed_today?: boolean | null
+  outcome?: 'promoted' | 'failed' | 'pending' | null
+  /** 截面 z 分排名（越大越靠前） */
+  rank_score?: number | null
+  slot?: number | null
+}
+
+export interface F2sAuctionPositionPlan {
+  max_slots?: number | null
+  level?: string | null
+  advice?: string | null
+  /** 建议仓位比例（小数） */
+  ratio?: number | null
+  basis?: 'live' | 'prev' | string | null
+  basis_date?: string | null
+  basis_next?: string | null
+}
+
+export interface F2sAuctionResp {
+  date: string
+  auction_date?: string | null
+  has_minute_features?: boolean
+  ai_used?: boolean
+  candidates: F2sAuctionRow[]
+  market?: { mkt_lu?: number | null; mkt_height?: number | null; mkt_up_ratio?: number | null } | null
+  auction_state?: { now?: string | null; phase?: string | null; in_window?: boolean } | null
+  position_plan?: F2sAuctionPositionPlan | null
+  outcome_stats?: { promoted?: number; failed?: number; pending?: number } | null
+  auction_library?: { days?: number; latest?: string | null; earliest?: string | null } | null
+}
+
+export interface F2sAuctionReviewStats {
+  n: number
+  promoted: number
+  day_ret?: number | null
+  hold1?: number | null
+  n_hold1?: number | null
+}
+
+export interface F2sAuctionReview {
+  summary?: {
+    days?: number
+    qualified?: number
+    promoted?: number
+    promote_rate?: number | null
+    avg_day_ret?: number | null
+    avg_hold1?: number | null
+    all_rows?: number
+    all_promote_rate?: number | null
+  } | null
+  days?: {
+    date: string
+    qualified_stats?: F2sAuctionReviewStats | null
+    all_stats?: F2sAuctionReviewStats | null
+    status?: string | null
+  }[]
+}
+
 // ===== Backtest =====
 export interface BacktestResult {
   run_id: string
@@ -2602,6 +4096,11 @@ export interface LabReport {
 }
 
 // ===== API surface =====
+/** 龙头战法系列接口共用的 as_of 查询串 */
+function longtouQs(asOf?: string): string {
+  return asOf ? `?as_of=${encodeURIComponent(asOf)}` : ''
+}
+
 export const api = {
   health: () => request<{ status: string; version: string; mode: string }>('/health'),
 
@@ -3460,6 +4959,152 @@ export const api = {
       `/api/screener/limit-ladder${qs ? `?${qs}` : ''}`,
     )
   },
+
+  // ===== 龙头战法 (custom/longtou 扩展) =====
+  longtouDates: () => request<{ items: string[] }>('/api/custom/longtou/dates'),
+
+  longtouOverview: (asOf?: string) =>
+    request<LongtouOverview>(`/api/custom/longtou/overview${longtouQs(asOf)}`),
+
+  longtouLadder: (asOf?: string) =>
+    request<LongtouLadder>(`/api/custom/longtou/ladder${longtouQs(asOf)}`),
+
+  longtouFirstToSecond: (asOf?: string) =>
+    request<LongtouFirstToSecond>(`/api/custom/longtou/first-to-second${longtouQs(asOf)}`),
+
+  longtouSummary: (asOf?: string, top?: number) => {
+    const base = longtouQs(asOf).replace(/^\?/, '')
+    const qs = [base, top ? `top=${top}` : ''].filter(Boolean).join('&')
+    return request<LongtouSummary>(
+      `/api/custom/longtou/summary${qs ? `?${qs}` : ''}`,
+    )
+  },
+
+  longtouRelay: (asOf?: string) =>
+    request<LongtouRelay>(`/api/custom/longtou/relay${longtouQs(asOf)}`),
+
+  longtouRotation: (asOf?: string, days?: number, top?: number) => {
+    const base = longtouQs(asOf).replace(/^\?/, '')
+    const qs = [base, `days=${days ?? 10}`, `top=${top ?? 8}`].filter(Boolean).join('&')
+    return request<LongtouRotation>(`/api/custom/longtou/rotation?${qs}`)
+  },
+
+  longtouRotationLeaders: (plate: string, asOf?: string, days?: number, top?: number) => {
+    const base = longtouQs(asOf).replace(/^\?/, '')
+    const qs = [base, `plate=${encodeURIComponent(plate)}`, `days=${days ?? 10}`, `top=${top ?? 5}`]
+      .filter(Boolean)
+      .join('&')
+    return request<LongtouRotationLeaders>(`/api/custom/longtou/rotation/leaders?${qs}`)
+  },
+
+  longtouSectorWatch: (asOf?: string, days?: number, lookback?: number, top?: number) => {
+    const base = longtouQs(asOf).replace(/^\?/, '')
+    const qs = [base, `days=${days ?? 5}`, `lookback=${lookback ?? 20}`, `top=${top ?? 6}`]
+      .filter(Boolean)
+      .join('&')
+    return request<LongtouSectorWatch>(`/api/custom/longtou/sector-watch?${qs}`)
+  },
+
+  longtouCycle: (asOf?: string, days?: number) =>
+    request<LongtouCycle>(
+      `/api/custom/longtou/cycle${longtouQs(asOf)}${longtouQs(asOf) ? '&' : '?'}days=${days ?? 30}`,
+    ),
+
+  longtouPremium: (asOf?: string) =>
+    request<LongtouPremium>(`/api/custom/longtou/premium${longtouQs(asOf)}`),
+
+  /** 竞价擒龙：昨日涨停池 × 竞价硬条件 → 双前十交集 */
+  longtouQinlong: (asOf?: string) =>
+    request<LongtouQinlong>(`/api/custom/longtou/qinlong${longtouQs(asOf)}`),
+  /** 竞价擒龙 · 打板持有口径：10:00 前封板才持有，之后每天 9:35 前封板继续持有，最多 5 个交易日 */
+  longtouQinlongHold: (asOf?: string, days = 40) => {
+    const base = longtouQs(asOf).replace(/^\?/, '')
+    const qs = [base, `days=${days}`].filter(Boolean).join('&')
+    return request<LongtouHoldRecord>(`/api/custom/longtou/qinlong/hold?${qs}`, {
+      timeoutMs: 240_000,
+    })
+  },
+  longtouQinlongRecord: (asOf?: string, days = 40) => {
+    const base = longtouQs(asOf).replace(/^\?/, '')
+    const qs = [base, `days=${days}`].filter(Boolean).join('&')
+    return request<LongtouQinlongRecord>(`/api/custom/longtou/qinlong/record?${qs}`, {
+      timeoutMs: 180_000,
+    })
+  },
+  longtouPlan: (asOf?: string) =>
+    request<LongtouPlan>(`/api/custom/longtou/plan${longtouQs(asOf)}`, { timeoutMs: 60_000 }),
+  longtouPlanReview: (days = 20) =>
+    request<LongtouPlanReview>(`/api/custom/longtou/plan/review?days=${days}`, {
+      timeoutMs: 120_000,
+    }),
+  longtouBkjjStocks: (plateCode: string, asOf?: string) =>
+    request<LongtouBkjjStocks>(
+      `/api/custom/longtou/dome/bkjj-stocks?plate_code=${encodeURIComponent(plateCode)}${
+        asOf ? `&as_of=${encodeURIComponent(asOf)}` : ''
+      }`,
+      { timeoutMs: 60_000 },
+    ),
+  longtouDome: (asOf?: string) =>
+    request<LongtouDome>('/api/custom/longtou/dome' + longtouQs(asOf), { timeoutMs: 60_000 }),
+  longtouAuction: (asOf?: string, fallback = true) =>
+    request<LongtouAuction>(
+      `/api/custom/longtou/auction${longtouQs(asOf)}${longtouQs(asOf) ? '&' : '?'}fallback=${fallback ? 1 : 0}`,
+      { timeoutMs: 60_000 },
+    ),
+
+  /** 单只个股的当日竞价分时（09:15–09:25 逐点撮合价/匹配量/未匹配量） */
+  longtouAuctionCurve: (symbol: string, asOf?: string, fallback = true) => {
+    const qs = new URLSearchParams({ symbol })
+    if (asOf) qs.set('as_of', asOf)
+    qs.set('fallback', fallback ? '1' : '0')
+    return request<LongtouAuctionCurve>(`/api/custom/longtou/auction/curve?${qs.toString()}`)
+  },
+
+  /** 竞价分钟资金：09:15→09:25 每分钟买一/卖一挂单资金（对齐原工具「竞价分钟资金」） */
+  longtouAuctionFlow: (
+    asOf?: string,
+    opts: { minBuyWan?: number; fallback?: boolean } = {},
+  ) => {
+    const qs = new URLSearchParams()
+    if (asOf) qs.set('as_of', asOf)
+    if (opts.minBuyWan) qs.set('min_buy_wan', String(opts.minBuyWan))
+    qs.set('fallback', opts.fallback === false ? '0' : '1')
+    return request<LongtouAuctionFlow>(
+      `/api/custom/longtou/auction/flow?${qs.toString()}`,
+      { timeoutMs: 60_000 },
+    )
+  },
+
+  /** 把代码送到本机行情终端（同花顺/通达信/大智慧/东方财富） */
+  longtouOpenExternal: (symbol: string) => {
+    const qs = new URLSearchParams({ symbol })
+    return request<LongtouOpenExternal>(
+      `/api/custom/longtou/open-external?${qs.toString()}`,
+      { timeoutMs: 20_000 },
+    )
+  },
+
+  /** 竞价选股（核心 /api/f2s/auction）：冷调用要现场拉 20 票逐笔，放宽超时 */  f2sAuction: (params: {
+    date?: string
+    auctionDate?: string
+    top?: number
+    symbols?: string[]
+    ai?: boolean
+  } = {}) => {
+    const qs = new URLSearchParams()
+    if (params.date) qs.set('date', params.date)
+    if (params.auctionDate) qs.set('auction_date', params.auctionDate)
+    if (params.top) qs.set('top', String(params.top))
+    if (params.symbols?.length) qs.set('symbols', params.symbols.join(','))
+    if (params.ai !== undefined) qs.set('ai', String(params.ai))
+    const q = qs.toString()
+    return request<F2sAuctionResp>(`/api/f2s/auction${q ? `?${q}` : ''}`, { timeoutMs: 60_000 })
+  },
+
+  f2sAuctionDays: () => request<{ days: string[] }>('/api/f2s/auction/days'),
+
+  f2sAuctionReview: (days = 20) =>
+    request<F2sAuctionReview>(`/api/f2s/auction/review?days=${days}`),
 
   backtestStatus: () => request<{ available: boolean }>('/api/backtest/status'),
 

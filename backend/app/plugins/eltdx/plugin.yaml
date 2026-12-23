@@ -1,0 +1,16 @@
+name: eltdx
+display_name: 通达信(eltdx)
+runtime: none
+entry: app.plugins.eltdx.provider:EltdxProvider
+check: app.plugins.eltdx.provider:availability
+datasets:
+  - minute
+  - depth5
+description: 通达信行情主站(eltdx, 免 Key)。1 分钟线约 100 个交易日、5 分钟线约 2 年、日线 20 年+, 另提供买卖五档。
+usage_notes:
+  - 免 Key, 直连通达信公开行情主站; 首次调用约 0.1s 完成握手。
+  - 1 分钟线单标的约 24,000 根(≈100 个交易日), 更早的分钟数据服务端不再返回。
+  - 价格为不复权原始价, 成交量单位为手、成交额为元。
+  - 免费主站无 SLA, 网络异常时建议保留 fuyao / TickFlow 作为回退。
+homepage: https://pypi.org/project/eltdx/
+install_hint: uv pip install --python <后端 venv 的 python> eltdx

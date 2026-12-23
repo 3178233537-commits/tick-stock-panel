@@ -506,3 +506,57 @@ export function MonitorWidget({ onStockClick, activeSymbol }: {
     </>
   )
 }
+
+/** 打板情绪温度计: 昨日涨停里次日竞价一字的占比（拥挤度）。 */
+export function SentimentGauge() {
+  const { data } = useQuery({
+    queryKey: ['f2s-sentiment', 60],
+    queryFn: async () => {
+      const r = await fetch('/api/f2s/sentiment?days=60')
+      if (!r.ok) throw new Error('failed')
+      return r.json() as Promise<{
+        latest: { date: string; n_lu: number; one_word: number; one_word_ratio: number; avg_gap: number; pct_rank: number; label: string; hist_mean: number } | null
+        series: { date: string; n_lu: number; one_word_ratio: number | null; avg_gap: number | null }[]
+        sample_days: number
+      }>
+    },
+    staleTime: 5 * 60 * 1000,
+    refetchInterval: 10 * 60 * 1000,
+  })
+  const latest = data?.latest
+  const rows = (data?.series ?? []).filter(r => r.one_word_ratio != null).slice(-20)
+  const max = Math.max(0.25, ...rows.map(r => r.one_word_ratio ?? 0))
+  const tone = latest ? (latest.pct_rank >= 0.8 ? 'text-danger' : latest.pct_rank <= 0.2 ? 'text-info' : 'text-foreground') : 'text-muted-foreground'
+  return (
+    <div className="flex h-full flex-col gap-1 px-1">
+      <div className="flex items-baseline justify-between">
+        <span className="text-[11px] text-muted-foreground">一字占比</span>
+        <span className={cn('text-[11px] font-medium', tone)}>{latest?.label ?? '—'}</span>
+      </div>
+      <div className="flex items-baseline gap-1.5">
+        <span className={cn('text-xl font-semibold tabular-nums', tone)}>
+          {latest ? `${(latest.one_word_ratio * 100).toFixed(1)}%` : '—'}
+        </span>
+        <span className="text-[10px] text-muted-foreground">
+          {latest ? `${latest.one_word}/${latest.n_lu} 只` : ''}
+        </span>
+      </div>
+      <div className="flex items-end gap-[2px]" style={{ height: 34 }}>
+        {rows.map(r => (
+          <div
+            key={r.date}
+            title={`${r.date} ${((r.one_word_ratio ?? 0) * 100).toFixed(1)}%`}
+            className={cn('flex-1 rounded-sm', (r.one_word_ratio ?? 0) >= 0.15 ? 'bg-warn/80' : 'bg-foreground/25')}
+            style={{ height: `${Math.max(3, ((r.one_word_ratio ?? 0) / max) * 34)}px` }}
+          />
+        ))}
+      </div>
+      <div className="text-[10px] leading-tight text-muted-foreground">
+        {latest ? `近60日分位 ${(latest.pct_rank * 100).toFixed(0)}% · 均值 ${(latest.hist_mean * 100).toFixed(1)}%` : '加载中…'}
+      </div>
+      <div className="mt-auto text-[9px] leading-tight text-muted-foreground/70">
+        与次日晋级率 IC +0.07，与大盘 IC +0.01
+      </div>
+    </div>
+  )
+}

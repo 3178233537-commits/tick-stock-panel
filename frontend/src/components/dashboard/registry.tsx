@@ -16,7 +16,7 @@ import { SealedBadge } from '@/components/SealedBadge'
 import { scoreColor, fmtPrice, fmtStockPct, pctClass, compactCount, SectionTitle, MiniMetric, KpiCell } from './shared'
 import { EmotionScoreConfigDialog } from './EmotionScoreConfigDialog'
 import {
-  IndexTicker, BreadthBar, DistributionBars, EmotionRadar, LadderMini, StockList, HotRankCard, MonitorWidget,
+  IndexTicker, BreadthBar, DistributionBars, EmotionRadar, LadderMini, StockList, HotRankCard, MonitorWidget, SentimentGauge,
   stockListNav, rankNav,
 } from './widgets'
 import type { DashboardItem, WidgetType } from './layout'
@@ -256,6 +256,15 @@ export const WIDGET_DEFS: WidgetDef[] = [
     ),
   },
   {
+    id: 'sentiment', label: '打板情绪', icon: Gauge, minW: 3, minH: 4, defW: 3, defH: 6,
+    render: () => sectionCard(
+      <>
+        <SectionTitle icon={Gauge} title="打板情绪" hint={<span className="text-[10px] text-muted-foreground">一字占比</span>} />
+        <SentimentGauge />
+      </>,
+    ),
+  },
+  {
     id: 'monitor', label: '监控中心', icon: BellRing, minW: 2, minH: 6, defW: 4, defH: 10,
     render: ctx => <MonitorSection ctx={ctx} />,
   },
@@ -297,4 +306,5 @@ export const DEFAULT_LAYOUT: DashboardItem[] = [
   { i: 'losers', t: 'losers', x: 2, y: 21, w: 2, h: 13 },
   { i: 'turnover', t: 'turnover', x: 4, y: 21, w: 2, h: 13 },
   { i: 'activity', t: 'activity', x: 6, y: 21, w: 2, h: 13 },
+  { i: 'sentiment', t: 'sentiment', x: 0, y: 34, w: 3, h: 6 },
 ]
